@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Asistencia · AsistUPS</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="datos.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --navy:#0b2a5b;--navy2:#163e7a;--gold:#f2b705;
+  --bg:#f5f7fb;--card:#fff;--line:#e3e8f0;
+  --text:#1b2433;--text2:#5d6b82;
+  --ok:#16a34a;--okbg:#dcfce7;--no:#cbd2dd;--warn:#b45309;--warnbg:#fef3c7;--bad:#b91c1c;--badbg:#fee2e2;
+}
+html,body{background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px}
+.wrap{max-width:1100px;margin:0 auto;padding:14px}
+
+/* CABECERA */
+.top{background:var(--navy);color:#fff;border-radius:12px;padding:16px 18px;
+  border-bottom:4px solid var(--gold);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.top h1{font-size:18px;font-weight:700;line-height:1.25}
+.top .sub{font-size:12px;opacity:.8;margin-top:2px}
+.live{margin-left:auto;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);
+  padding:7px 12px;border-radius:20px;font-size:12px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:#9aa6b8}
+.dot.on{background:#4ade80;animation:pulse 2s infinite}
+.dot.err{background:#f87171}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(1.35)}}
+.live.flash{animation:flash 1.2s ease}
+@keyframes flash{0%{background:rgba(242,183,5,.85);color:#000}100%{background:rgba(255,255,255,.1)}}
+
+.banner{display:none;margin-top:10px;background:var(--okbg);color:#14532d;border:1px solid #86efac;
+  border-radius:10px;padding:10px 14px;font-weight:600;font-size:13px}
+.banner.show{display:block}
+
+/* RESUMEN */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.stat b{display:block;font-size:24px;color:var(--navy)}
+.stat span{font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:.6px}
+
+/* BARRA */
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.bar input{flex:1;min-width:200px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;
+  font-size:14px;outline:none;background:#fff}
+.bar input:focus{border-color:var(--navy2)}
+.bar button{padding:10px 14px;border:1px solid var(--line);background:#fff;border-radius:9px;
+  cursor:pointer;font-size:13px;color:var(--navy);font-weight:600}
+.bar button:hover{background:#eef2f8}
+
+/* TABLA */
+.tablebox{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:70vh}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:center}
+thead th{position:sticky;top:0;background:#eef2f8;color:var(--navy);font-size:11px;
+  text-transform:uppercase;letter-spacing:.4px;z-index:2}
+th.name,td.name{text-align:left;position:sticky;left:0;background:#fff;z-index:1;min-width:230px}
+thead th.name{background:#eef2f8;z-index:3}
+td.num{color:var(--text2);width:34px}
+.pct{display:inline-flex;align-items:center;gap:6px;font-weight:700;padding:2px 8px;border-radius:12px;font-size:12px}
+.pct.hi{background:var(--okbg);color:var(--ok)}
+.pct.mid{background:var(--warnbg);color:var(--warn)}
+.pct.lo{background:var(--badbg);color:var(--bad)}
+.d{font-size:13px;font-weight:700}
+.d.y{color:var(--ok)}
+.d.n{color:var(--no)}
+th.dt{font-size:10px;line-height:1.2}
+tr.new td{animation:rowflash 2.5s ease}
+@keyframes rowflash{0%{background:#fff3c4}100%{background:inherit}}
+tbody tr:hover td{background:#f8fafd}
+
+/* SELECTOR */
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:12px}
+.pick a{display:block;background:#fff;border:1px solid var(--line);border-left:5px solid var(--navy);
+  border-radius:10px;padding:14px;text-decoration:none;color:var(--text)}
+.pick a:hover{background:#eef2f8}
+.pick small{display:block;color:var(--text2);margin-top:3px}
+
+.empty{padding:30px;text-align:center;color:var(--text2)}
+.foot{font-size:11px;color:var(--text2);text-align:center;margin-top:12px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1 id="t">Registro de asistencia</h1>
+      <div class="sub" id="s">AsistUPS · Psicología Clínica · UPS Guayaquil</div>
+    </div>
+    <div class="live" id="live"><span class="dot" id="dot"></span><span id="livetxt">Conectando…</span></div>
+  </div>
+  <div class="banner" id="banner">🟢 La toma de asistencia está abierta en este momento. Abre AsistUPS y muestra tu QR al profesor.</div>
+  <div id="main"></div>
+  <div class="foot">Vista de solo lectura: se actualiza sola cada vez que el profesor escanea un código QR.<br>
+    Si encuentras un error en tu registro, escríbele al profesor. · by Bryan Palma · UPS María Auxiliadora</div>
+</div>
+
+<script>
+// ============================================================
+// CONFIGURACIÓN (mismo proyecto que AsistUPS)
+// ============================================================
+var CFG = {
+  apiKey: "AIzaSyDYllMdtOxJg7M6qqc79M0ffR98HwbT2_c",
+  authDomain: "biomental-8e6f8.firebaseapp.com",
+  projectId: "biomental-8e6f8",
+  storageBucket: "biomental-8e6f8.firebasestorage.app",
+  messagingSenderId: "219460039788",
+  appId: "1:219460039788:web:35ca3c27905d755c841449"
+};
+var TZ = 'America/Guayaquil';
+
+var params = new URLSearchParams(location.search);
+var MID = params.get('m');
+var MAT = MATERIAS.find(function(x){ return x.id === MID; });
+
+var roster = [];        // estudiantes de la materia
+var regs = [];          // registros crudos
+var lastSeen = null;    // ids de registros ya mostrados (para resaltar nuevos)
+var newSids = new Set();
+var query = '';
+
+function esc(t){ return String(t==null?'':t).replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function norm(t){ return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
+function horaAhora(){ return new Date().toLocaleTimeString('es-EC',{timeZone:TZ,hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+function fechaDe(r){
+  // Se prefiere la marca de tiempo del servidor, convertida a hora de Guayaquil
+  if (r.ts && r.ts.toDate) return r.ts.toDate().toLocaleDateString('en-CA',{timeZone:TZ});
+  return r.fecha || null;
+}
+function etiquetaFecha(f){
+  var p = f.split('-'); var d = new Date(+p[0], +p[1]-1, +p[2]);
+  var dia = d.toLocaleDateString('es-EC',{weekday:'short'}).replace('.','');
+  return dia + '<br>' + p[2] + '/' + p[1];
+}
+
+function setLive(state, txt){
+  document.getElementById('dot').className = 'dot ' + state;
+  document.getElementById('livetxt').textContent = txt;
+}
+
+// ============================================================
+// SIN MATERIA: mostrar selector
+// ============================================================
+if (!MAT) {
+  document.getElementById('t').textContent = 'Registro de asistencia';
+  document.getElementById('main').innerHTML = '<div class="pick">' + MATERIAS.map(function(m){
+    return '<a href="?m=' + encodeURIComponent(m.id) + '" style="border-left-color:' + m.col + '">' +
+      m.ic + ' <b>' + esc(m.nom) + '</b><small>Nivel ' + m.nivel + ' · Grupo ' + m.g + '</small></a>';
+  }).join('') + '</div>';
+  setLive('', 'Elige tu materia');
+} else {
+  start();
+}
+
+function start(){
+  document.getElementById('t').textContent = MAT.nom;
+  document.getElementById('s').textContent = 'Nivel ' + MAT.nivel + ' · Grupo ' + MAT.g + ' · Registro de asistencia (solo lectura)';
+  document.title = 'Asistencia · ' + MAT.abrev;
+  roster = STUDENTS.filter(function(s){ return s.m === MAT.id; }).map(function(s){ return {id:s.id, nom:s.nom}; });
+
+  firebase.initializeApp(CFG);
+  var db = firebase.firestore();
+
+  // Estudiantes agregados desde el panel docente
+  db.collection('extra').doc(MAT.id).collection('est').onSnapshot(function(snap){
+    snap.forEach(function(d){
+      if (!roster.find(function(s){ return s.id === d.id; })) roster.push({id:d.id, nom:d.data().nom});
+    });
+    render();
+  }, function(e){ console.error(e); });
+
+  // Sesión abierta ahora
+  db.collection('sesiones').doc(MAT.id).onSnapshot(function(d){
+    var on = d.exists && d.data().activa;
+    document.getElementById('banner').classList.toggle('show', !!on);
+  }, function(e){ console.error(e); });
+
+  // Registros de asistencia (en tiempo real)
+  db.collection('asist').doc(MAT.id).collection('reg').onSnapshot(function(snap){
+    var ids = new Set(); var arr = [];
+    newSids = new Set();
+    snap.forEach(function(d){
+      var r = d.data(); ids.add(d.id); arr.push(r);
+      if (lastSeen && !lastSeen.has(d.id)) newSids.add(r.sid);
+    });
+    var huboNuevos = lastSeen && newSids.size > 0;
+    lastSeen = ids; regs = arr;
+    setLive('on', 'En vivo · actualizado ' + horaAhora());
+    if (huboNuevos) {
+      var el = document.getElementById('live');
+      el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    }
+    render();
+  }, function(e){
+    console.error(e);
+    setLive('err', 'Sin conexión con la base de datos');
+  });
+}
+
+// ============================================================
+// CÁLCULO Y TABLA
+// ============================================================
+function calcular(){
+  var porFecha = {};  // fecha -> Set(sid)
+  regs.forEach(function(r){
+    var f = fechaDe(r); if (!f || !r.sid) return;
+    (porFecha[f] = porFecha[f] || new Set()).add(r.sid);
+    // estudiantes que aparezcan en registros pero no en la lista
+    if (!roster.find(function(s){ return s.id === r.sid; })) roster.push({id:r.sid, nom:r.nom || r.sid});
+  });
+  var fechas = Object.keys(porFecha).sort();
+  var filas = roster.map(function(s){
+    var marcas = fechas.map(function(f){ return porFecha[f].has(s.id); });
+    var n = marcas.filter(Boolean).length;
+    return {id:s.id, nom:s.nom, marcas:marcas, n:n, pct: fechas.length ? Math.round(n*100/fechas.length) : 0};
+  }).sort(function(a,b){ return a.nom.localeCompare(b.nom,'es'); });
+  return {fechas:fechas, porFecha:porFecha, filas:filas};
+}
+
+function render(){
+  if (!MAT) return;
+  var c = calcular();
+  var hoy = new Date().toLocaleDateString('en-CA',{timeZone:TZ});
+  var prom = c.filas.length ? Math.round(c.filas.reduce(function(a,f){ return a+f.pct; },0)/c.filas.length) : 0;
+  var hoyN = c.porFecha[hoy] ? c.porFecha[hoy].size : 0;
+
+  var html = '<div class="stats">' +
+    '<div class="stat"><b>' + c.fechas.length + '</b><span>Clases registradas</span></div>' +
+    '<div class="stat"><b>' + c.filas.length + '</b><span>Estudiantes</span></div>' +
+    '<div class="stat"><b>' + prom + '%</b><span>Asistencia promedio</span></div>' +
+    '<div class="stat"><b>' + hoyN + '</b><span>Presentes hoy</span></div>' +
+    '</div>' +
+    '<div class="bar"><input id="q" type="search" placeholder="Busca tu apellido o nombre…" value="' + esc(query) + '">' +
+    '<button id="csv" type="button">Descargar CSV</button></div>';
+
+  var vis = c.filas.filter(function(f){ return !query || norm(f.nom).indexOf(norm(query)) >= 0; });
+
+  if (!c.fechas.length) {
+    html += '<div class="tablebox"><div class="empty">Aún no hay clases registradas en esta materia.</div></div>';
+  } else {
+    // fechas más recientes a la izquierda
+    var orden = c.fechas.map(function(f,i){ return i; }).reverse();
+    html += '<div class="tablebox"><table><thead><tr><th>#</th><th class="name">Estudiante</th><th>Asistencias</th><th>%</th>' +
+      orden.map(function(i){ return '<th class="dt">' + etiquetaFecha(c.fechas[i]) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' +
+      (vis.length ? vis.map(function(f,k){
+        var cls = f.pct >= 70 ? 'hi' : (f.pct >= 50 ? 'mid' : 'lo');
+        return '<tr' + (newSids.has(f.id) ? ' class="new"' : '') + '><td class="num">' + (k+1) + '</td>' +
+          '<td class="name">' + esc(f.nom) + '</td>' +
+          '<td>' + f.n + ' / ' + c.fechas.length + '</td>' +
+          '<td><span class="pct ' + cls + '">' + f.pct + '%</span></td>' +
+          orden.map(function(i){ return f.marcas[i]
+            ? '<td><span class="d y" title="Presente">✓</span></td>'
+            : '<td><span class="d n" title="Sin registro">·</span></td>'; }).join('') +
+          '</tr>';
+      }).join('') : '<tr><td colspan="' + (4 + c.fechas.length) + '" class="empty">Sin resultados</td></tr>') +
+      '</tbody></table></div>';
+  }
+
+  var main = document.getElementById('main');
+  var hadFocus = document.activeElement && document.activeElement.id === 'q';
+  var caret = hadFocus ? document.activeElement.selectionStart : null;
+  main.innerHTML = html;
+  var q = document.getElementById('q');
+  q.addEventListener('input', function(){ query = q.value; render(); });
+  if (hadFocus) { q.focus(); try { q.setSelectionRange(caret, caret); } catch(e){} }
+  document.getElementById('csv').addEventListener('click', function(){ descargarCSV(c); });
+}
+
+function descargarCSV(c){
+  var cab = ['Estudiante','Asistencias','Clases','Porcentaje'].concat(c.fechas);
+  var lineas = [cab].concat(c.filas.map(function(f){
+    return [f.nom, f.n, c.fechas.length, f.pct + '%'].concat(f.marcas.map(function(m){ return m ? 'P' : 'A'; }));
+  })).map(function(row){ return row.map(function(v){ return '"' + String(v).replace(/"/g,'""') + '"'; }).join(','); });
+  var blob = new Blob(['﻿' + lineas.join('\r\n')], {type:'text/csv;charset=utf-8'});
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'asistencia-' + MAT.id + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+</script>
+</body>
+</html>
